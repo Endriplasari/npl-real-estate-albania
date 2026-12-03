@@ -68,6 +68,19 @@ workbook is otherwise unchanged. `build.py` reads it with regular expressions. T
 adjusted. INSTAT notes that the results for 2023 and 2024 are calibrated to population figures based on the
 2023 Population and Housing Census.
 
+## Cross-country inputs (difference-in-differences, `data/raw/did/`)
+
+| File | Source and content | Frequency | Coverage |
+|---|---|---|---|
+| `imf_fsi_npl_to_gross_loans_quarterly.csv` | International Monetary Fund, Financial Soundness Indicators, dataset IMF.STA:FSIC version 13.0.1, retrieved 2 December 2026 from the IMF data portal. The file keeps, unmodified, the rows of the full download for the indicator "Nonperforming loans to total gross loans, (Core FSI), Percent", sector "Deposit takers", frequency "Quarterly" (157 economies). | Quarterly | varies by economy |
+| `API_ST.INT.RCPT.XP.ZS.csv` | World Bank, World Development Indicators, "International tourism, receipts (% of total exports)", bulk CSV download, retrieved 2 December 2026. The 2019 value is used. | Annual | 1960 – 2024 |
+| `Metadata_Country_API_ST.INT.RCPT.XP.ZS.csv`, `Metadata_Indicator_API_ST.INT.RCPT.XP.ZS.csv` | Metadata files of the same download (regions, indicator definition). | – | – |
+
+Country codes: the IMF file identifies Kosovo as KOS and West Bank and Gaza as
+WBG; `did.py` maps them to the World Bank codes XKX and PSE. Serbia has no
+quarterly FSI series in the download, and the World Bank has no tourism series
+for Kosovo, so neither enters the main sample.
+
 ## Not redistributed
 
 | Source | Reason | Where to obtain |

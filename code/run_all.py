@@ -9,6 +9,8 @@ STEPS = [
     ("regimes.py",            "Structural stability: interaction/Chow tests, sup-F, sub-sample bounds tests"),
     ("size_power.py",         "Monte Carlo size and power of the bounds procedure, calibrated designs (slow)"),
     ("scenario.py",           "Calibrated stress scenario, sensitivity, loss distribution, reverse stress test"),
+    ("round2_checks.py",      "Second-round checks: ECM t under the calibrated null, lag grids, ZA, sub-sample power (slow)"),
+    ("did.py",                "Cross-country difference-in-differences: pandemic, tourism exposure, NPL ratios"),
 ]
 
 for script, label in STEPS:

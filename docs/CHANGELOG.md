@@ -1,5 +1,44 @@
 # Change log
 
+## 2.1.0 (second-round revision, December 2026)
+
+This version accompanies the manuscript revised in response to the second-round
+reports. The outputs of version 2.0.0 are kept in `output/v2.0.0/`.
+
+### Changes to existing computations
+
+| # | Change | Effect | Where |
+|---|---|---|---|
+| 1 | Separate negative-equity multiple for corporate real estate loans. Residential loans keep 2; the corporate multiple is 2 for developers (NACE F and L) and 1 for other firms, blended with the developer share of business real estate lending at 2026Q2 (48%), i.e. 1.5. Both multiples vary in the sensitivity table and are drawn independently in the simulation (triangular 1-2-3 and 1-1.5-3); the adverse reverse stress test sets the corporate multiple to 2. | Most severe cell: loss ALL 27.9 bn -> 23.7 bn, 11.8% -> 10.1% of capital, CAR 17.40% -> 17.75%. Reverse stress test (baseline): NPL ratio 31.7% -> 33.1% at a 30% fall, 22.4% -> 22.8% at a 50% fall; adverse variant unchanged. | `scenario.py` (`developer_share`, `KAPPA_RES`, `KAPPA_COM`) |
+| 2 | Zivot-Andrews test: the lag order is chosen by AIC from 0 to 4, lowered until the test is computable (2 for the 23-observation house price series). With the default maximum of `arch`, the AIC search reached 6 to 10 lags and the test was infeasible after 15% trimming for real GDP growth, unemployment, the capital ratio and both house price series (reported as n/a in 2.0.0). | All series now have a statistic. Three statistics computed in 2.0.0 change with the narrower lag range; quarter-on-quarter credit growth no longer rejects at 5%. No classification changes (the test does not enter the rule). | `econ.za_capped` |
+
+### Additions
+
+* `round2_checks.py` (seed 20261202): the t-statistic on the lagged level located
+  in its distribution under the calibrated null of no level relationship, for
+  every lag order of M1, M1t, M1r and M1s (5,000 samples each); the lag-order
+  grid for M1t, M1r and M1s with finite-sample bounds; the Zivot-Andrews rule
+  above; the power of the sub-sample bounds tests at their actual sample sizes;
+  a summary of the sup-F statistics. Output: `output/round2_checks.json`
+  (Tables 7, 15, A2 and A3; Sections 6.4, 6.6 and 6.8).
+* `did.py` (seed 20261202): cross-country difference-in-differences design with
+  the COVID-19 outbreak (2020Q2) as the intervention and the 2019 share of
+  tourism receipts in exports as the treatment intensity; log NPL ratio of
+  deposit takers from the IMF Financial Soundness Indicators; twelve economies of
+  Central, Eastern and South-Eastern Europe; country and quarter fixed effects;
+  restricted wild cluster bootstrap with Webb weights; event study, pre-trend,
+  placebo, leave-one-out, binary-treatment, levels, country-trend, European and
+  global variants. Outputs: `output/did.json` (Table A4, Section 6.8) and
+  `output/did_event_study.png` (Figure 1). Main estimate: -0.0016 per 10
+  percentage points of intensity, bootstrap p = 0.96.
+* New inputs in `data/raw/did/`: the rows of the IMF FSI download (IMF.STA:FSIC
+  13.0.1, retrieved 2 December 2026) for the core indicator "Nonperforming loans
+  to total gross loans", deposit takers, quarterly, all countries; and the World
+  Bank WDI file for ST.INT.RCPT.XP.ZS with its country and indicator metadata.
+* `requirements.txt`: matplotlib, for Figure 1.
+
+A complete run of `run_all.py` reproduces every file in `output/` exactly.
+
 ## 2.0.0 (revised manuscript, November 2026)
 
 This version accompanies the revised manuscript submitted in response to the

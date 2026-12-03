@@ -12,10 +12,12 @@ This repository contains everything needed to reproduce every number and table i
 the paper, starting either from the raw statistical downloads or from the
 assembled analysis dataset.
 
-**Version 2.0.0** accompanies the revised manuscript. It corrects several
-computations of version 1.1.0 and adds the analyses requested in review; see
-`docs/CHANGELOG.md`. The outputs of the first submission are kept in
-`output/v1_submitted/`.
+**Version 2.1.0** accompanies the manuscript revised in the second round of
+review. It adds the second-round checks and a cross-country
+difference-in-differences analysis of the pandemic, and sets a separate
+negative-equity multiple for corporate real estate loans; see
+`docs/CHANGELOG.md`. The outputs of earlier versions are kept in
+`output/v2.0.0/` and `output/v1_submitted/`.
 
 ---
 
@@ -28,8 +30,8 @@ pip install -r requirements.txt
 python code/run_all.py
 ```
 
-Runtime is about four minutes on a standard machine, most of it the Gregory-Hansen
-critical values. To reproduce only the
+Runtime is about five minutes on a standard machine, most of it the Gregory-Hansen
+critical values and the second-round null simulations. To reproduce only the
 estimation results from the assembled dataset, skip `build.py` and run the other
 scripts in the order given in `run_all.py`.
 
@@ -49,11 +51,17 @@ code/
   size_power.py            Monte Carlo size and power of the bounds procedure (calibrated)
   scenario.py              calibrated stress exercise, sensitivity, loss distribution,
                            reverse stress test, benchmark under IMF staff assumptions
+  round2_checks.py         error-correction t under the calibrated null, lag grids for
+                           M1t/M1r/M1s, Zivot-Andrews lag rule, sub-sample power
+  did.py                   cross-country difference-in-differences: pandemic, tourism
+                           exposure and NPL ratios
   run_all.py               runs the above in order
 data/
   raw/                     statistical downloads, unmodified
+  raw/did/                 IMF FSI and World Bank inputs of the difference-in-differences
   derived/                 the assembled analysis dataset
 output/                    generated results in JSON form
+  v2.0.0/                  outputs of version 2.0.0 (first revision)
   v1_submitted/            outputs of version 1.1.0 (first submission)
 docs/                      data provenance, house price reconstruction, change log
 ```
@@ -65,6 +73,9 @@ docs/                      data provenance, house price reconstruction, change l
 | `output/regimes.json` | `regimes.py` | 15 |
 | `output/size_power.json` | `size_power.py` | 17, 18 |
 | `output/scenario.json` | `scenario.py` | 4, 20-25 |
+| `output/round2_checks.json` | `round2_checks.py` | 7 (Zivot-Andrews), 15 (power), A2 (null column), A3 |
+| `output/did.json` | `did.py` | A4; Section 6.8 |
+| `output/did_event_study.png` | `did.py` | Figure 1 |
 
 ---
 
@@ -76,6 +87,13 @@ docs/                      data provenance, house price reconstruction, change l
 legibility but otherwise unmodified. These are aggregate public statistics
 published by the Bank of Albania and by INSTAT. They are reproduced here under
 attribution so that the build step can be executed without manual retrieval.
+
+`data/raw/did/` contains the inputs of the cross-country analysis: the rows of
+the IMF Financial Soundness Indicators download (IMF.STA:FSIC 13.0.1) for the
+quarterly ratio of nonperforming loans to total gross loans of deposit takers,
+unmodified, and the World Bank World Development Indicators file for
+international tourism receipts as a share of exports (ST.INT.RCPT.XP.ZS), with
+its metadata. Both were retrieved on 2 December 2026.
 
 `data/derived/dataset_quarterly_2016Q1_2026Q2.csv` is the analysis dataset:
 42 quarterly observations, 2016Q1 to 2026Q2, 39 variables. It is produced by
@@ -113,6 +131,7 @@ published figures exactly:
 | `2026`     | `econ.py`                                    | random-walk placebo replications                   |
 | `19960303` | `gh_critical_values.py`                      | Gregory-Hansen critical values                     |
 | `20261114` | `regimes.py`, `size_power.py`, `scenario.py` | sup-F bootstrap, size and power, loss distribution |
+| `20261202` | `round2_checks.py`, `did.py`                 | null distributions of the ECM t, sub-sample power, wild cluster bootstrap |
 
 Two sets of critical values are simulated rather than taken from published
 tables. The bounds-test values follow the design of Pesaran, Shin and Smith
@@ -148,5 +167,5 @@ resolves to the most recent version. Author and version metadata are in
 
 Code is released under the MIT Licence (`LICENSE`).
 Data reproduced in `data/raw/` remain the property of their respective
-publishers, the Bank of Albania and INSTAT, and are included under attribution
-for the purpose of replication.
+publishers, the Bank of Albania, INSTAT, the International Monetary Fund and the
+World Bank, and are included under attribution for the purpose of replication.

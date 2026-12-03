@@ -17,6 +17,20 @@ Changes relative to the version deposited with the original submission:
     reported alongside the survey average.
   * One-at-a-time sensitivity (replacing the two-way grid), a Monte Carlo loss
     distribution with tail measures, and a reverse stress test.
+
+Version 2.1.0 (second round of review): the negative-equity multiple is set
+separately for the two books. kappa_res = 2 for residential mortgages
+(Haughwout and Okah, 2009). For corporate real estate loans the household
+evidence does not apply: commercial default follows a double trigger of
+negative equity and weak cash flow (Goldberg and Capone, 2002), and negative
+equity alone triggers default far less often (Seslen and Wheaton, 2010).
+kappa_com blends developers, whose cash flow is the sale of the property and
+for whom a price fall triggers both conditions (multiple 2), with other
+firms' commercial property, whose default depends on operating income
+(multiple 1, the price fall acting through the loss given default only). The
+weight of developers is bounded above by the share of loans to construction
+and real estate firms in business real estate lending (Bank of Albania, loans
+by economic activity, NACE sections F and L).
 """
 import math
 import numpy as np, pandas as pd
@@ -53,6 +67,30 @@ CAP_TO_ASSETS = 9.93       # FSI 1.3.2, June 2026: regulatory capital / total as
 PROFIT = ROA / 100 * CAP / (CAP_TO_ASSETS / 100)             # implied annual pre-tax profit
 MINCAR = 12.0
 
+def developer_share():
+    """Loans to NACE F (construction) and L (real estate activities), all districts, latest quarter,
+    as a share of business real estate lending (upper bound for the developer share of that book)."""
+    import openpyxl
+    from common import ROOT
+    wb = openpyxl.load_workbook(str(ROOT / "data" / "raw" / "boa_loans_by_district_activity.xlsx"),
+                                read_only=True, data_only=True)
+    rows = list(wb.worksheets[0].iter_rows(values_only=True))
+    hdr = rows[7]; last = max(i for i, v in enumerate(hdr) if v is not None)
+    tot = {}
+    for r in rows[8:]:
+        if r[0] is None or r[last] is None:
+            continue
+        parts = str(r[0]).split(".")
+        if len(parts) == 3:
+            tot[parts[2]] = tot.get(parts[2], 0.0) + float(r[last])
+    return dict(period=str(hdr[last]), construction=tot["6"], real_estate=tot["12"],
+                share_of_business_re=(tot["6"] + tot["12"]) / BRE)
+
+DEV = developer_share()
+KAPPA_RES = 2.0
+KAPPA_DEV, KAPPA_OTHER = 2.0, 1.0
+KAPPA_COM = round(DEV["share_of_business_re"] * KAPPA_DEV + (1 - DEV["share_of_business_re"]) * KAPPA_OTHER, 1)
+
 LTV_LOW_SHARES = {"2021H2": 0.50, "2022H1": 0.86, "2022H2": 0.80, "2023H1": 0.85, "2023H2": 0.60,
                   "2024H1": 0.65, "2025H1": 0.62, "2025H2": 0.38}
 SL_MEAN = float(np.mean(list(LTV_LOW_SHARES.values())))
@@ -66,24 +104,26 @@ BASE = dict(sL=SL_MEAN,                 # share of the residential book with LTV
             w=0.10,                     # workout cost, share of proceeds (Doing Business 2020: 10% of estate)
             T=2.0,                      # years to recovery (Doing Business 2020: 2.0 years)
             i=0.05,                     # discount rate
-            kappa=2.0,                  # impairment multiple under negative equity relative to positive equity
+            kappa_res=KAPPA_RES,        # negative-equity multiple, residential (Haughwout and Okah, 2009)
+            kappa_com=KAPPA_COM,        # negative-equity multiple, corporate real estate (blended; see above)
             cov=COV)                    # provisions already held against the impaired stock
 S["inputs"] = dict(total_loans=TOT, mortgage=MORT, mortgage_share=100 * MORT / TOT, business_re=BRE,
                    business_re_share=100 * BRE / TOT, npl_ratio=100 * R0, npl_stock=NPL_STOCK, rwa=RWA,
                    capital=CAP, car0=CAR0, provision_coverage=COV, implied_pretax_profit=PROFIT,
                    loss_to_min_car_bn=(CAP - MINCAR / 100 * RWA) / 1000, sL_mean=SL_MEAN,
-                   sL_latest=SL_LATEST, ltv_low_shares=LTV_LOW_SHARES, base=BASE)
+                   sL_latest=SL_LATEST, ltv_low_shares=LTV_LOW_SHARES, base=BASE, developer=DEV,
+                   kappa_res=KAPPA_RES, kappa_com=KAPPA_COM)
 
 NG = 240     # grid points per bucket
 
 
-def bucket(E, lo, hi, s, m, h, P):
+def bucket(E, lo, hi, s, m, h, P, kappa):
     """Losses on a book of size E with LTV uniform on [lo, hi]."""
     ell = lo + (np.arange(NG) + 0.5) * (hi - lo) / NG
     delta = (1 + P["i"]) ** (-P["T"])
     lgd = np.maximum(0.0, 1 - (1 - s) * (1 - h) * (1 - P["w"]) * delta / ell)
     neg = ell > (1 - s)                                  # negative equity after the price fall
-    r = np.minimum(1.0, np.where(neg, m * P["kappa"], m) * R0)
+    r = np.minimum(1.0, np.where(neg, m * kappa, m) * R0)
     new_flow = np.maximum(0.0, r - R0)                   # newly impaired share of the book
     loss_new = new_flow * lgd
     loss_old = R0 * np.maximum(0.0, lgd - P["cov"])      # shortfall on the existing impaired stock
@@ -95,15 +135,16 @@ def bucket(E, lo, hi, s, m, h, P):
 
 def run(s, m, **over):
     P = dict(BASE); P.update(over)
-    b = [bucket(MORT * P["sL"], *P["low"], s, m, P["h_res"], P),
-         bucket(MORT * (1 - P["sL"]), *P["high"], s, m, P["h_res"], P),
-         bucket(BRE, *P["corp"], s, m, P["h_com"], P)]
+    b = [bucket(MORT * P["sL"], *P["low"], s, m, P["h_res"], P, P["kappa_res"]),
+         bucket(MORT * (1 - P["sL"]), *P["high"], s, m, P["h_res"], P, P["kappa_res"]),
+         bucket(BRE, *P["corp"], s, m, P["h_com"], P, P["kappa_com"])]
     loss_new = sum(x["loss_new"] for x in b); loss_old = sum(x["loss_old"] for x in b)
     loss = loss_new + loss_old
     flow = sum(x["flow"] for x in b)
     res_E = b[0]["E"] + b[1]["E"]
-    return dict(shock=s, mult=m, mult_neg=m * P["kappa"],
-                rate_pos=100 * min(1, m * R0), rate_neg=100 * min(1, m * P["kappa"] * R0),
+    return dict(shock=s, mult=m, mult_neg_res=m * P["kappa_res"], mult_neg_com=m * P["kappa_com"],
+                rate_pos=100 * min(1, m * R0), rate_neg_res=100 * min(1, m * P["kappa_res"] * R0),
+                rate_neg_com=100 * min(1, m * P["kappa_com"] * R0),
                 neg_res=100 * (b[0]["E"] * b[0]["neg"] + b[1]["E"] * b[1]["neg"]) / res_E,
                 neg_corp=100 * b[2]["neg"],
                 lgd_res=100 * (b[0]["E"] * b[0]["lgd"] + b[1]["E"] * b[1]["lgd"]) / res_E,
@@ -141,7 +182,8 @@ ref = run(0.30, 3)
 tests = [
     ("Price fall", "20%", "40%", lambda: run(0.20, 3), lambda: run(0.40, 3)),
     ("Impairment multiple, positive equity", "2", "4", lambda: run(0.30, 2), lambda: run(0.30, 4)),
-    ("Negative-equity multiple (kappa)", "1", "3", lambda: run(0.30, 3, kappa=1.0), lambda: run(0.30, 3, kappa=3.0)),
+    ("Negative-equity multiple, residential", "1", "3", lambda: run(0.30, 3, kappa_res=1.0), lambda: run(0.30, 3, kappa_res=3.0)),
+    ("Negative-equity multiple, corporate", "1", "3", lambda: run(0.30, 3, kappa_com=1.0), lambda: run(0.30, 3, kappa_com=3.0)),
     ("Forced-sale haircut, residential / commercial", "10% / 20%", "30% / 40%",
      lambda: run(0.30, 3, h_res=0.10, h_com=0.20), lambda: run(0.30, 3, h_res=0.30, h_com=0.40)),
     ("Corporate LTV range", "40-80%", "60-100%",
@@ -172,23 +214,24 @@ rng = np.random.default_rng(SEED)
 tri = lambda a, c, b, n: rng.triangular(a, c, b, n)
 
 def simulate(shock_draw, n=NDRAW):
-    P = dict(m=tri(1.5, 3.0, 5.0, n), kappa=tri(1.0, 2.0, 3.0, n), h_res=tri(0.10, 0.20, 0.35, n),
+    P = dict(m=tri(1.5, 3.0, 5.0, n), kappa_res=tri(1.0, KAPPA_RES, 3.0, n), kappa_com=tri(1.0, KAPPA_COM, 3.0, n),
+             h_res=tri(0.10, 0.20, 0.35, n),
              h_com=tri(0.20, 0.30, 0.50, n), sL=tri(0.38, SL_MEAN, 0.86, n), hi_top=tri(0.80, 0.90, 1.00, n),
              corp_mid=tri(0.60, 0.70, 0.80, n), w=tri(0.05, 0.10, 0.15, n), T=tri(1.0, 2.0, 4.0, n),
              i=tri(0.03, 0.05, 0.08, n), cov=tri(0.50, COV, 0.70, n), s=shock_draw(n))
     loss = np.empty(n)
     u = (np.arange(40) + 0.5) / 40                       # 40-point grid within each bucket
     delta = (1 + P["i"]) ** (-P["T"])
-    def book(E, lo, hi, h):
+    def book(E, lo, hi, h, kappa):
         ell = lo[:, None] + u[None, :] * (hi - lo)[:, None]
         lgd = np.maximum(0.0, 1 - ((1 - P["s"]) * (1 - h) * (1 - P["w"]) * delta)[:, None] / ell)
         neg = ell > (1 - P["s"])[:, None]
-        r = np.minimum(1.0, np.where(neg, (P["m"] * P["kappa"])[:, None], P["m"][:, None]) * R0)
+        r = np.minimum(1.0, np.where(neg, (P["m"] * kappa)[:, None], P["m"][:, None]) * R0)
         return E * (np.maximum(0.0, r - R0) * lgd + R0 * np.maximum(0.0, lgd - P["cov"][:, None])).mean(axis=1)
     ones = np.ones(n)
-    loss = (book(MORT * P["sL"], 0.40 * ones, 0.60 * ones, P["h_res"])
-            + book(MORT * (1 - P["sL"]), 0.60 * ones, P["hi_top"], P["h_res"])
-            + book(BRE, P["corp_mid"] - 0.20, P["corp_mid"] + 0.20, P["h_com"]))
+    loss = (book(MORT * P["sL"], 0.40 * ones, 0.60 * ones, P["h_res"], P["kappa_res"])
+            + book(MORT * (1 - P["sL"]), 0.60 * ones, P["hi_top"], P["h_res"], P["kappa_res"])
+            + book(BRE, P["corp_mid"] - 0.20, P["corp_mid"] + 0.20, P["h_com"], P["kappa_com"]))
     return loss
 
 def summarise(loss):
@@ -206,7 +249,8 @@ def summarise(loss):
                 prob_loss_above_profit=float((loss > PROFIT).mean()))
 
 MC = {"n": NDRAW, "seed": SEED,
-      "distributions": "triangular (min, mode, max): m (1.5, 3, 5); kappa (1, 2, 3); residential haircut (0.10, 0.20, 0.35); "
+      "distributions": "triangular (min, mode, max): m (1.5, 3, 5); kappa residential (1, 2, 3); kappa corporate (1, "
+                       f"{KAPPA_COM}, 3); residential haircut (0.10, 0.20, 0.35); "
                        "commercial haircut (0.20, 0.30, 0.50); low-LTV share (0.38, survey mean, 0.86); upper limit of high "
                        "bucket (0.80, 0.90, 1.00); corporate LTV midpoint (0.60, 0.70, 0.80) with half-width 0.20; workout "
                        "cost (0.05, 0.10, 0.15); years to recovery (1, 2, 4); discount rate (0.03, 0.05, 0.08); provision "
@@ -237,14 +281,16 @@ def solve_m(s, target=MINCAR, **over):
 
 rev = []
 for s in (0.20, 0.30, 0.40, 0.50):
-    for lab, over in (("baseline assumptions", {}), ("latest LTV distribution, haircuts 30% / 40%",
-                                                      dict(sL=SL_LATEST, h_res=0.30, h_com=0.40))):
+    for lab, over in (("baseline assumptions", {}),
+                      ("latest LTV distribution, haircuts 30% / 40%, corporate kappa 2",
+                       dict(sL=SL_LATEST, h_res=0.30, h_com=0.40, kappa_com=2.0))):
         m = solve_m(s, **over)
         if m is None:
             rev.append(dict(shock=s, variant=lab, mult=None))
             continue
         g = run(s, m, **over)
-        rev.append(dict(shock=s, variant=lab, mult=m, rate_pos=g["rate_pos"], rate_neg=g["rate_neg"],
+        rev.append(dict(shock=s, variant=lab, mult=m, rate_pos=g["rate_pos"], rate_neg_res=g["rate_neg_res"],
+                        rate_neg_com=g["rate_neg_com"],
                         npl_after=g["npl_after"], loss_bn=g["loss_bn"], new_impaired_bn=g["new_impaired_bn"]))
 S["reverse"] = dict(target_car=MINCAR, loss_needed_bn=(CAP - MINCAR / 100 * RWA) / 1000, rows=rev,
                     peak_npl_2014=25.0, sample_peak_npl=float(d["npl"].max()))
@@ -252,8 +298,9 @@ print(f"\nreverse stress test: loss needed to reach {MINCAR:.0f}% = {S['reverse'
 for r in rev:
     if r["mult"] is None:
         print(f"  fall {r['shock']:.0%} {r['variant']}: not reached"); continue
-    print(f"  fall {r['shock']:.0%} {r['variant']:44}: multiple {r['mult']:5.1f} -> impairment rate {r['rate_pos']:.1f}% "
-          f"(positive equity) / {r['rate_neg']:.1f}% (negative equity), system NPL ratio {r['npl_after']:.1f}%")
+    print(f"  fall {r['shock']:.0%} {r['variant']:62}: multiple {r['mult']:5.1f} -> impairment rate {r['rate_pos']:.1f}% "
+          f"(positive equity) / {r['rate_neg_res']:.1f}% res / {r['rate_neg_com']:.1f}% corp (negative equity), "
+          f"system NPL ratio {r['npl_after']:.1f}%")
 
 # ---------------- 7. Benchmark against the IMF staff stress test (Koosakul and Topi, 2025)
 # Their credit-risk test raises NPLs on the whole loan book by 100%, 200% and 440% with a 65% provisioning rate.
