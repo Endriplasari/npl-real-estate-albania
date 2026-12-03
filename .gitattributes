@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Downloads stored byte-for-byte as retrieved
+data/raw/did/* -text
