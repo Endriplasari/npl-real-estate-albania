@@ -42,7 +42,7 @@ SCALE = 10.0                                      # effects per 10 percentage po
 
 # ----------------------------------------------------------------------------- data
 def load(start="2015Q1", end="2024Q4"):
-    f = pd.read_csv(RAW / "imf_fsi_npl_to_gross_loans_quarterly.csv", dtype=str)
+    f = pd.read_csv(RAW / "imf_fsi_npl_to_gross_loans_quarterly.csv", dtype=str, encoding="utf-8-sig")
     f["iso3"] = f["SERIES_CODE"].str.split(".").str[0].replace({"KOS": "XKX", "WBG": "PSE"})   # IMF -> World Bank codes
     qc = [c for c in f.columns if len(c) == 7 and c[4:6] == "-Q"]
     X = f.set_index("iso3")[qc].apply(pd.to_numeric, errors="coerce")
