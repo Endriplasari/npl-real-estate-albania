@@ -44,11 +44,21 @@ def ur_battery(s):
     g = DFGLS(s, trend="c");                          out["dfgls"] = (g.stat, g.pvalue)
     p = PhillipsPerron(s, trend="c");                 out["pp"] = (p.stat, p.pvalue)
     k = KPSS(s, trend="c");                           out["kpss"] = (k.stat, k.pvalue)
-    try:
-        z = ZivotAndrews(s, trend="c");               out["za"] = (z.stat, z.pvalue)
-    except Exception:
-        out["za"] = (np.nan, np.nan)
+    out["za"] = za_capped(s)
     return out
+
+def za_capped(s, cap=4):
+    """Zivot-Andrews test with an intercept break and the lag order chosen by AIC from zero to `cap`.
+    The cap is lowered until the test is computable (two for the 23-observation house price series).
+    With arch's default maximum, the AIC search reaches six to ten lags in these short samples and the
+    test is infeasible after 15% trimming; version 2.0.0 reported those cases as n/a."""
+    for ml in range(cap, -1, -1):
+        try:
+            z = ZivotAndrews(s, trend="c", max_lags=ml)
+            return (z.stat, z.pvalue)
+        except Exception:
+            continue
+    return (np.nan, np.nan)
 
 VARS = ["npl_logit", "ln_stok", "hip_share", "ppb_share", "eksp_ndertim", "ln_hpi", "ln_hpi_tr",
         "pbb", "repo_real", "rritje_kredi", "dln_kredi", "re_fx_share", "ln_eur", "papunesia", "ln_re", "ln_other", "car"]
