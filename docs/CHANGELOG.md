@@ -23,7 +23,10 @@ reports. The outputs of version 2.0.0 are kept in `output/v2.0.0/`.
   (Tables 7, 15, A2 and A3; Sections 6.4, 6.6 and 6.8).
 * `did.py` (seed 20261202): cross-country difference-in-differences design with
   the COVID-19 outbreak (2020Q2) as the intervention and the 2019 share of
-  tourism receipts in exports as the treatment intensity; log NPL ratio of
+  tourism receipts in exports as the treatment intensity, which identifies the
+  differential effect of exposure (the common effect is absorbed by the quarter
+  fixed effects); potential reporting breaks (Slovenia 2018Q1, Hungary 2020Q1)
+  absorbed by step dummies; log NPL ratio of
   deposit takers from the IMF Financial Soundness Indicators; twelve economies of
   Central, Eastern and South-Eastern Europe; country and quarter fixed effects;
   restricted wild cluster bootstrap with Webb weights; event study, pre-trend,
