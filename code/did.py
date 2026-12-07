@@ -1,5 +1,6 @@
 """Cross-country difference-in-differences: did the COVID-19 shock raise NPL ratios more where the economy was more
-exposed to it?
+exposed to it? The quarter fixed effects absorb the effect of the pandemic common to all economies, so the design
+identifies the differential effect of exposure through tourism dependence, not the overall effect of COVID-19.
 
 Design (continuous treatment intensity, Card 1992). Every country is hit by the pandemic in 2020Q2, but not equally.
 The intensity is the share of international tourism receipts in exports of goods and services in 2019, fixed before
@@ -15,13 +16,15 @@ Main sample: the economies of Central, Eastern and South-Eastern Europe named in
 post-period is the pandemic and its support measures; the event study runs to 2024Q4.
 
 Series breaks: a quarter-on-quarter rise of more than 50% and more than one percentage point, dated before the shock,
-is treated as a change of definition and absorbed by a country-specific step dummy (Slovenia 2018Q1, Hungary 2020Q1
-in the main sample). Series with three or more such jumps are seasonal, not broken, and are dropped.
+is treated as a potential measurement or reporting break (no official documentation was found) and absorbed by a
+country-specific step dummy (Slovenia 2018Q1, Hungary 2020Q1 in the main sample). Series with three or more such
+jumps are seasonal, not broken, and are dropped.
 
 Inference: standard errors clustered by country (CRV1); with a dozen clusters these over-reject, so the p-values
 used in the paper come from the restricted wild cluster bootstrap with Webb six-point weights (Cameron, Gelbach &
-Miller, 2008), 9,999 replications. Checks: pre-trend F-test, placebo shock in 2018Q2, leave-one-country-out,
-binary treatment, levels with and without country trends, extended window, European and global samples.
+Miller, 2008; Webb, 2023), 9,999 replications. Checks: differential pre-shock trend, placebo shock in 2018Q2,
+leave-one-country-out, binary treatment, levels with and without country trends, extended window, European and
+global samples.
 
 usage: python code/did.py      (reads data/raw/did/, writes output/did.json and output/did_event_study.png)
 """
